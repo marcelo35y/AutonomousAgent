@@ -1,0 +1,131 @@
+metadata:
+  name: Content Generation Pipeline
+  version: "1.0.0"
+  description: Multi-stage content generation pipeline for creating blog posts, articles, and social media content
+  author: AutonomousAgent Team
+  tags:
+    - content
+    - writing
+    - marketing
+
+variables:
+  target_audience: technology professionals
+  tone: professional yet approachable
+  word_count: 1500
+
+steps:
+  - id: topic_research
+    name: Topic Research
+    description: Research the given topic to gather background information
+    step_type: llm_call
+    prompt: |
+      Research the following topic and provide a comprehensive overview:
+      Topic: {{topic}}
+      Include: key concepts, recent developments, expert opinions, and statistics.
+    config:
+      temperature: 0.5
+      max_tokens: 2000
+    timeout: 180
+    retry_policy:
+      max_retries: 3
+      base_delay: 1.0
+    output_key: research
+
+  - id: outline_generation
+    name: Outline Generation
+    description: Create a structured outline for the content
+    step_type: llm_call
+    prompt: |
+      Create a detailed outline for a ${word_count}-word article about: {{topic}}
+      Based on this research: {{research}}
+      Target audience: ${target_audience}
+      Tone: ${tone}
+    dependencies:
+      - topic_research
+    config:
+      temperature: 0.7
+      max_tokens: 1000
+    timeout: 120
+    output_key: outline
+
+  - id: draft_writing
+    name: Draft Writing
+    description: Write the first draft based on the outline
+    step_type: llm_call
+    prompt: |
+      Write a ${word_count}-word article following this outline:
+      {{outline}}
+      Tone: ${tone}
+      Target audience: ${target_audience}
+    dependencies:
+      - outline_generation
+    config:
+      temperature: 0.8
+      max_tokens: 4000
+    timeout: 300
+    retry_policy:
+      max_retries: 2
+      base_delay: 2.0
+    output_key: draft
+
+  - id: seo_optimization
+    name: SEO Optimization
+    description: Optimize content for search engines
+    step_type: llm_call
+    prompt: |
+      Optimize this content for SEO:
+      {{draft}}
+      Suggest: title improvements, meta description, keyword density, and heading structure.
+    dependencies:
+      - draft_writing
+    config:
+      temperature: 0.3
+    timeout: 120
+    output_key: seo_suggestions
+
+  - id: social_media_snippets
+    name: Social Media Snippets
+    description: Generate social media promotional content
+    step_type: llm_call
+    prompt: |
+      Create social media snippets for this article:
+      Title: {{outline}}
+      Key points: {{draft}}
+      Generate: 1 Twitter post (280 chars), 1 LinkedIn post, and 1 email subject line.
+    dependencies:
+      - draft_writing
+    config:
+      temperature: 0.9
+    timeout: 60
+    output_key: social_snippets
+
+  - id: final_review
+    name: Final Review and Polish
+    description: Review and polish the final content
+    step_type: llm_call
+    prompt: |
+      Review and polish this article draft:
+      {{draft}}
+      SEO suggestions: {{seo_suggestions}}
+      Apply improvements while maintaining the ${tone} tone.
+      Ensure the article is well-structured, engaging, and approximately ${word_count} words.
+    dependencies:
+      - draft_writing
+      - seo_optimization
+    config:
+      temperature: 0.5
+      max_tokens: 4000
+    timeout: 300
+    output_key: final_content
+
+  - id: quality_check
+    name: Quality Assurance Check
+    description: Perform final quality check on the content
+    step_type: condition
+    condition_expression: "len(final_content) > 500"
+    dependencies:
+      - final_review
+    output_key: quality_passed
+
+max_parallel: 2
+on_failure: skip

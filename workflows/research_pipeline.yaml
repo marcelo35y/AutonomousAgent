@@ -1,0 +1,98 @@
+metadata:
+  name: Research Pipeline
+  version: "1.0.0"
+  description: Automated research pipeline that gathers sources, analyzes content, and generates a comprehensive report
+  author: AutonomousAgent Team
+  tags:
+    - research
+    - analysis
+    - automation
+
+variables:
+  max_sources: 10
+  output_format: markdown
+
+steps:
+  - id: gather_sources
+    name: Gather Research Sources
+    description: Search for relevant sources on the given topic
+    step_type: tool_call
+    tool_name: web_search
+    config:
+      max_results: "${max_sources}"
+      search_depth: advanced
+    timeout: 120
+    retry_policy:
+      max_retries: 2
+      base_delay: 2.0
+    output_key: sources
+
+  - id: extract_content
+    name: Extract Content
+    description: Extract and clean content from gathered sources
+    step_type: transform
+    dependencies:
+      - gather_sources
+    config:
+      extract_format: text
+      max_length: 5000
+    timeout: 60
+    output_key: extracted_content
+
+  - id: analyze_sentiment
+    name: Analyze Sentiment
+    description: Perform sentiment analysis on extracted content
+    step_type: llm_call
+    prompt: "Analyze the sentiment and key themes in the following content: {{extracted_content}}"
+    dependencies:
+      - extract_content
+    config:
+      temperature: 0.3
+    timeout: 120
+    retry_policy:
+      max_retries: 3
+      base_delay: 1.0
+    output_key: sentiment_analysis
+
+  - id: identify_key_findings
+    name: Identify Key Findings
+    description: Extract key findings and insights from the research
+    step_type: llm_call
+    prompt: "Identify the top 5 key findings from this research: {{extracted_content}}"
+    dependencies:
+      - extract_content
+    config:
+      temperature: 0.5
+    timeout: 120
+    output_key: key_findings
+
+  - id: generate_summary
+    name: Generate Executive Summary
+    description: Create a concise executive summary of the research
+    step_type: llm_call
+    prompt: |
+      Based on the following analysis, create an executive summary:
+      Sentiment: {{sentiment_analysis}}
+      Key Findings: {{key_findings}}
+    dependencies:
+      - analyze_sentiment
+      - identify_key_findings
+    config:
+      temperature: 0.7
+      max_tokens: 1000
+    timeout: 180
+    output_key: executive_summary
+
+  - id: format_report
+    name: Format Final Report
+    description: Compile all analyses into a formatted report
+    step_type: transform
+    dependencies:
+      - generate_summary
+    config:
+      format: "${output_format}"
+      include_metadata: true
+    output_key: final_report
+
+max_parallel: 3
+on_failure: abort
